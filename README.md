@@ -209,7 +209,7 @@ K:\OpenClaw
     │                         sessions-cleanup/context/approvals/memory/person-graph/bridge-sync/trajectory/session-edit/qq-sidecar
     ├── src/
     │   ├── App.tsx            根组件：全部页面视图的装配（每页套 ErrorBoundary 兜底，坏一块不白全站）
-    │   ├── styles.css         全部样式（2,000+ 行，房间场景/主题变量都在这）
+    │   ├── design-v2.css     全部样式（2026-12 设计稿移植：房间窗景/玻璃面板/昼夜令牌，尾部留了未重画组件的旧规则）
     │   ├── lib/
     │   │   ├── gateway.ts     ★ 网关连接层：握手/请求/事件/重连/乐观UI（约 760 行，核心）
     │   │   ├── identity.ts    浏览器 Ed25519 设备身份的生成与签名
@@ -251,7 +251,8 @@ K:\OpenClaw
     ├── git-activity-cron.mjs cron 直跑包装：统计+报告落盘（--out），配独立任务读文件分段推送 QQ
     ├── git-activity-lib.mjs 统计口径纯函数（10-17 批次B 抽取，17 用例）
     ├── qq-sidecar/           QQ 个人号陪伴边车（SnowLuma OneBot v11 收发 + 人格参数包装 + CLI 单轮应答；config.json/state/ gitignore；随网关常驻，端口锁 47612 单实例）
-    └── design-mockups/       v2 界面的五版设计稿（纯 HTML 静态原型，从 a 到 e 迭代到「她的房间」）
+    ├── design-mockups/       v2 界面的五版设计稿（纯 HTML 静态原型，从 a 到 e 迭代到「她的房间」）
+    │   └── f-full-2026.html  2026-12 按现状重画的可点击新版（14 个页签全部画完；夜/昼 + 窗外晨/昼/暮/夜可切，子页签、弹窗、命令面板都能点）
 ```
 
 ---
@@ -716,7 +717,7 @@ GBK 输出解码、PowerShell 显式 UTF8、Node `--tls-max-v1.2` 绕 TLS 1.3 �
 加页面：`src/components/` 建组件 → `App.tsx` 挂视图 → `src/lib/types.ts` 的 `NAV_TABS` 加页签（**单一来源**，页签顺序/合法性都由它派生，别在别处再抄一份清单——这是踩过坑的）。要本地数据就照现有中间件的样子在 `server/plugins/` 加一组（公共小工具放 `server/lib/`；记得回环校验）。改之前读一遍根目录 `AGENTS.md` 的规矩；更完整的「按任务入手」路由（改后端/加定时任务/升级 openclaw 重打补丁等）见 [PROJECT-MAP.md](PROJECT-MAP.md)。
 
 **Q：为什么叫 Rana？界面为什么长这样？**
-原型是 MyGO!!!!! 的要乐奈：铃铛、异色瞳（导航栏那对双色圆点）、乐奈绿主色、墙上的吉他，都是给她的应援。设计稿的演进过程（五版）完整保留在 `rana-web/design-mockups/`。
+原型是 MyGO!!!!! 的要乐奈：铃铛、异色瞳（导航栏那对双色圆点）、乐奈绿主色、墙上的吉他，都是给她的应援。设计稿的演进过程（五版）完整保留在 `rana-web/design-mockups/`。2026-12 另加了一版 `f-full-2026.html`：按现在的 14 个页签重画的可点击新版，已全部画完（夜/昼 + 窗外晨/昼/暮/夜可切，子页签、弹窗、命令面板都能点）。
 
 ---
 

@@ -26,6 +26,12 @@ Rana · OpenClaw：开源 AI 助手框架 OpenClaw（npm 包 `openclaw`）+ 自�
 - **私有脚本**：`backup-private.cmd` 私有备份（robocopy + git push）、`push-public.cmd` 公开仓一键推送，均 gitignore、由主人手动执行，agent 不要代跑。
 - **并行会话常发生**：README/台账可能正被另一个窗口编辑，Edit 前重读。
 
+## RP 模式
+
+RP 已并入 main agent，规则文件唯一来源：`.openclaw/.openclaw/workspace-main/rp-prompt.txt`（运行时状态目录，已 gitignore，不入公开仓）。该文件配套 main 的 `AGENTS.md`「RP 模式」段使用。
+
+要改 RP 规则，只改那份文件；本文件不再承载 RP 条款。
+
 ## 文档索引
 
 | 文档 | 用途 |

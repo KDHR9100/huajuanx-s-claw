@@ -1,4 +1,5 @@
 import type { Plugin } from "vite";
+import { ranaGate } from "./plugins/gate";
 import { ranaProviderConfigMiddleware } from "./plugins/provider-config";
 import { ranaSysStatusMiddleware } from "./plugins/sys-status";
 import { ranaAvatarMiddleware } from "./plugins/avatar";
@@ -30,6 +31,8 @@ import { ranaPetConsoleMiddleware } from "./plugins/pet-console";
 /** 按原有顺序装配全部 /__rana 中间件（react() 由 vite.config.ts 自行前置）。 */
 export function buildServerPlugins(): Plugin[] {
   return [
+    // 门禁最前置：全量 HTTP 请求（含 /gateway 代理）先过门，再进业务中间件
+    ranaGate(),
     ranaDevConfig(),
     ranaAgentsMiddleware(),
     ranaProviderConfigMiddleware(),

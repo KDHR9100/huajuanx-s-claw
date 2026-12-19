@@ -3,7 +3,7 @@
  * main-diary.mjs — Rana 复盘日记（QQ 私聊线 · 每晚全盘回顾）
  *
  * 原版 companion-diary.mjs 读的是 rana-rp 会话库（微信 RP 线，2026-11-03 起死亡）。
- * 本脚本同一套机制（纯函数全部复用 companion-diary，机制单一真相源），改读
+ * 本脚本同一套机制（纯函数全部复用 diary-core——原名 companion-diary，2026-12-13 改名，机制单一真相源），改读
  * main 主会话（agent:main:main，官方 bot 私聊），写日记的模型走 glm-5.3-flash
  * （bigmodel coding 端点，活通道）。2026-11-26 主人拍板重建。
  *
@@ -22,7 +22,7 @@ import { cloudChat, makeLog, readNewEvents as coreReadNewEvents } from './lib/me
 import {
   beijingDateKey, dayWindowMs, renderFile,
   buildDiaryPrompt, parseDiarySections, computeBackfillDays, buildStubDiary,
-} from './companion-diary.mjs';
+} from './diary-core.mjs';
 
 const HOME = STATE_HOME;
 const MAIN_AGENT = 'main';
@@ -36,7 +36,7 @@ let CHANNEL = null;
 let log = () => {}; // 默认 no-op 防呆：未初始化时误调用不炸
 let OWNER_NAME = '主人';
 const CAP_CHARS = 24000; // 超长日截断：每天最多喂给模型 24000 字符
-const BACKFILL_MAX = 7;  // 每班最多回补 7 天
+const BACKFILL_MAX = 9;  // 每班最多回补 9 天 [TEMP-BACKFILL-PATCH]
 
 function initRuntime() {
   const CFG = JSON.parse(fs.readFileSync(HOME + '/openclaw.json', 'utf8'));
@@ -88,7 +88,7 @@ async function main() {
     fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2));
   };
   let state = loadState();
-  const today = beijingDateKey(new Date());
+  const today = beijingDateKey(new Date(Date.now() - 86400e3)); // [TEMP-BACKFILL-PATCH] 回补终点止于昨天
   const dry = process.argv.includes('--dry');
   const sinceArg = process.argv.find((a) => a.startsWith('--since='));
   const since = sinceArg ? sinceArg.slice('--since='.length) : '';
@@ -116,7 +116,10 @@ async function main() {
     }
     try {
       // ⚠️ cloudChat 第 6 参是 timeoutMs、第 7 参才是 maxTokens（与 chat 刻意不同）
-      const raw = await cloudChat(CHANNEL.url, CHANNEL.apiKey, CHANNEL.model, SYS, buildDiaryPrompt(evts.map((e) => e.line).join('\n')), 180000, 3000);
+      // maxTokens 必须 ≥8000：glm-5.3-flash 思考段独占 completion 预算（12-06 实测 3000 时
+      // reasoning 吃掉 2799/3000 → finish=length 正文全空，日志表现为「模型输出全空」；
+      // 8000 时思考 5947 + 正文 638 字 finish=stop 正常成稿）。
+      const raw = await cloudChat(CHANNEL.url, CHANNEL.apiKey, CHANNEL.model, SYS, buildDiaryPrompt(evts.map((e) => e.line).join('\n')), 180000, 8000);
       const { diary, memo } = parseDiarySections(raw);
       if (!diary && !memo) {
         log(`${day}: 模型输出全空 (will retry next run)`);

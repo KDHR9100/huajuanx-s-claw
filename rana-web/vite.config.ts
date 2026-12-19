@@ -9,6 +9,8 @@ import { buildServerPlugins } from "./server/index";
 export default defineConfig({
   plugins: [react(), ...buildServerPlugins()],
   server: {
+    // 2026-11-29 监听所有网卡：手机连同一局域网 WiFi 时可用 http://<电脑IP>:5173 访问（躺床上聊）
+    host: true,
     port: 5173,
     proxy: {
       "/gateway": {
@@ -25,6 +27,7 @@ export default defineConfig({
     },
   },
   preview: {
+    host: true,
     port: 5173,
     proxy: {
       "/gateway": {

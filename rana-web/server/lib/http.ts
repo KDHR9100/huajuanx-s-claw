@@ -1,3 +1,5 @@
+import { isGateCookieValid } from "./gate-secret";
+
 /** 中间件共用的 HTTP 小工具（原 vite.config.ts 里每插件重复定义，2026-10 抽公共） */
 export const json = (
   res: { setHeader: (k: string, v: string) => void; statusCode: number; end: (s: string) => void },
@@ -44,6 +46,9 @@ const TRUSTED_ORIGINS = (process.env.RANA_TRUSTED_ORIGINS ?? "")
 const ipLiteral = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const isLoopback = (req: { socket?: { remoteAddress?: string }; headers?: Record<string, unknown> }) => {
+  // 门禁口令持有者=机主（2026-11-29）：局域网设备凭有效 rana_gate cookie 视同可信，
+  // 使手机登录后能取网关 token / 用 /__rana 端点；无 cookie 走原有回环+可信名单逻辑
+  if (isGateCookieValid(req)) return true;
   const ra = req.socket?.remoteAddress ?? "";
   if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ra) && !TRUSTED_IPS.includes(ra)) return false;
   const origin = String(req.headers?.origin ?? "");

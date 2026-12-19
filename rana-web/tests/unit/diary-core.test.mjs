@@ -1,4 +1,4 @@
-// companion-diary.mjs 纯函数测试：只 import 模块（isMain 守卫保证主流程不会跑），
+// diary-core.mjs 纯函数测试：只 import 模块（纯函数库，没有主流程），
 // 不调模型、不写日记文件。日期口径一律北京时间 +8h，与脚本保持同源。
 import { describe, it, expect } from "vitest";
 import {
@@ -10,7 +10,7 @@ import {
   parseDiarySections,
   computeBackfillDays,
   buildStubDiary,
-} from "../../companion-diary.mjs";
+} from "../../diary-core.mjs";
 
 describe("beijingDateKey 北京时间日界", () => {
   it("UTC 15:59 归当天，16:00（北京 0 点）归次日", () => {

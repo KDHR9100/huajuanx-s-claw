@@ -1,5 +1,6 @@
 // HTTP 冬烟测试（2026-11-14 架构体检卡3）：Vite 编程式 createServer 起真服务 + fetch 打 /__rana/*。
-// 覆盖：①25 组中间件注册不炸（起服务即验证）②只读端点 200+JSON 形状（全部无外部依赖：
+// 覆盖：①中间件注册数动态对齐 index.ts 装配数（2026-12-06 起不写死组数，兼容镜像仓残留死文件）
+// 　　　　②只读端点 200+JSON 形状（全部无外部依赖：
 // 不 spawn CLI、不碰模型、不出网）③未知路径 404 / 错方法 405 ④卡2 守卫坏数据→留痕+降级。
 // 密闭：RANA_WEB/OPENCLAW_STATE_DIR 指向临时目录、OPENCLAW_MJS 哑值（防 paths.ts 装载时
 // npm root -g 探测）——无外网、无模型、无 CLI spawn；CI(ubuntu) 可跑，Windows 路径全走 path 模块。
@@ -67,9 +68,11 @@ afterAll(async () => {
 });
 
 describe("①插件注册", () => {
-  it("27 组 /__rana 中间件全部注册（起服务不炸=注册成功；rana-* 计数=27，合并后含 usage）", () => {
+  it("/__rana 中间件注册数 = index.ts 装配的插件数（import 计数=装配列表单一真相源，动态计数；兼容备份仓镜像残留死文件）", () => {
     const rana = (server!.config.plugins).filter((p) => p.name?.startsWith("rana-"));
-    expect(rana).toHaveLength(27);
+    const indexSrc = readFileSync(path.join(RANA_WEB_REPO, "server", "index.ts"), "utf8");
+    const wired = (indexSrc.match(/from "\.\/plugins\//g) ?? []).length;
+    expect(rana).toHaveLength(wired);
   });
 });
 

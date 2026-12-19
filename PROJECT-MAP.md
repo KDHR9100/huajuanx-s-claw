@@ -60,13 +60,14 @@
 | --- | --- | --- |
 | `src/lib/gateway.ts` | ★ 连接层核心（约 760 行）：Ed25519 握手、req/事件 RPC、无限指数退避重连、乐观创建/删除、三路去重 | **别乱动**（踩坑换来的防御工事） |
 | `src/lib/reconnectBackoff.ts` | 重连退避纯函数（1s→30s 封顶），vitest 4 用例 | 10-17 批次 D 抽取 |
-| `src/lib/types.ts` | ★ `NAV_TABS` 页签**单一来源**（11 页签，拖拽排序记本地） | 加页签必经此处，别处别抄清单 |
+| `src/lib/types.ts` | ★ `NAV_TABS` 页签**单一来源**（14 页签，拖拽排序记本地） | 加页签必经此处，别处别抄清单 |
 | `src/lib/reasoning.ts` | 脏输出清洗管线：`<think>`/`<details>` 折叠、信封剥离、回声检测 | vitest 覆盖 |
 | `src/lib/fateCore.ts` / `fateGlossary.ts` / `hexagrams.json` | 八字/紫微/干支/64 卦**纯浏览器本地计算** + 术语大白话注释 | 有"卦表系统性颠倒"前科，改命理表必须全量对拍权威源 |
 | `src/lib/identity.ts` / `fetchRetry.ts` / `theme.ts` / `lmstudio.ts` / `studyNotify.ts` | 设备身份 / 带重试取数 / 主题 / LM Studio 面板 / 课表通知 | — |
 | `src/store/useAppStore.ts` | zustand 全局状态（会话/消息/运行态/未读/置顶/页签顺序） | — |
-| `src/App.tsx` | 11 个页面视图装配，每页套 ErrorBoundary（坏一块不白全站） | — |
-| `src/styles.css` | 单体样式表（约 2489 行，房间场景/主题变量都在这） | 尾部追加别重排 |
+| `src/App.tsx` | 14 个页面视图装配（`.shell` > 左侧竖排 dock + `.stage` 里的 `section.page`），每页套 ErrorBoundary（坏一块不白全站） | — |
+| `src/design-v2.css` | ★ 全部样式（2026-12 起唯一一份）：由 `design-mockups/f-full-2026.html` 的设计系统整段移植（玻璃面板/窗景/昼夜令牌），末尾是尺寸兜底（矮屏 dock 收缩、手机端侧栏抽屉）与少量对接补丁。旧 `styles.css` 已删除，旧类名/旧变量别名也已清空 | 新样式按「基础 → 令牌 → 组件 → 页面」段落加，别再引入旧变量名 |
+| `src/components/Icons.tsx` | 图标雪碧图（94 个 symbol + 5 个渐变），`<Icon name="i-xxx" />` | 加图标往这里加 symbol |
 | `src/components/` | 会话三件套 Sidebar/ChatStream/Composer + Topbar/TopNav/Room/Markdown/RanaArt；11 页面组件（SysPage/CronPage/ApprovalsPage/NewsPage/PlanningPage 四合一/BangumiPage/AppsPage/GroupsPage/MemoryPage/**TracePage**🔍过程/CalendarPage）；面板弹窗（UsagePanel/SettingsModal/CloudConfigModal/LmStudioModal/SystemCleanupModal/ModelTuningCard/AgentKitCard） | 玄学子组件在 `apps/`（排盘/摇卦/万年历/术语） |
 | `tests/unit/` + `vitest.config.ts` | 7 个测试文件共 **120 用例**：reasoning / fateCore / git-activity-lib / memory-bridge-parse / reconnect-backoff / person-graph-parse / person-graph-def | `npm test` 跑 |
 | `vite.config.ts` | 仅约 35 行装配（react + buildServerPlugins + /gateway、/lmstudio 代理） | **别往里塞功能**，实现在 server/ |
@@ -125,7 +126,7 @@
 | rana-web/qq-sidecar/ | 随网关常驻 | QQ 个人号陪伴边车：SnowLuma（OneBot v11 个人号，WS 3001 收/HTTP 3000 发）收发 QQ + 人格参数包装（合成窗/潜水率/表情率/打字节奏）+ `rana-qq-public` CLI 单轮应答（46s/轮）；config.json/state/ gitignore（公开模板 config.example.json）；端口锁 47612 单实例 |
 | local-overrides.cmd（gitignore） | — | 本机个性化覆盖；模板见 `.example.cmd` |
 | docs/observability.md | — | 可观测性字典（chat 五态/事件面/导出格式） |
-| design-mockups/ | — | v2 界面五版设计稿（纯 HTML 原型） |
+| design-mockups/ | — | v2 界面五版设计稿（纯 HTML 原型）；另有 `f-full-2026.html` = 2026-12 按现状 14 页签重画的可点击新版（14 页全部画完，夜/昼 + 窗外晨/昼/暮/夜可切） |
 
 ### 1.5 tools/ 与 skills/
 

@@ -12,6 +12,15 @@ rem NOTE: keep this file ASCII-only. cmd.exe parses batch files in the system
 rem codepage (GBK on zh-CN); UTF-8 Chinese comments break line parsing.
 if exist "%~dp0local-overrides.cmd" call "%~dp0local-overrides.cmd"
 
+rem ============================================================
+rem Proxy for Gemini (Google API needs Clash 7897; domestic
+rem providers are exempted via NO_PROXY and stay direct).
+rem Clash down => only Gemini breaks, domestic providers unaffected.
+rem ============================================================
+set "HTTP_PROXY=http://127.0.0.1:7897"
+set "HTTPS_PROXY=http://127.0.0.1:7897"
+set "NO_PROXY=localhost,127.0.0.1,::1,open.bigmodel.cn,dashscope.aliyuncs.com,token-plan.cn-beijing.maas.aliyuncs.com,api.deepseek.com,api.z.ai,qq.com,weixin.qq.com,moegirl.org.cn"
+
 rem State dir: env var wins, otherwise default to <repo>\.openclaw\.openclaw
 if not defined OPENCLAW_STATE_DIR set "OPENCLAW_STATE_DIR=%~dp0..\..\.openclaw\.openclaw"
 

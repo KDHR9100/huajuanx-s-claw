@@ -146,34 +146,11 @@ const main = async () => {
   addCheck("vite", "前端页面", viteOk, `${VITE_PORT} ${viteOk ? "在听" : "没在听"}`);
   if (!viteOk) addAnomaly("vite", "前端页面", `vite ${VITE_PORT} 没有监听——网页打不开，重跑 start-rana.cmd`);
 
-  // 2.5 RP 代理（sse-fix-proxy 18801）——省心版看护：死了自动拉起再复查（2026-10-03）
-  // 代理自带端口锁（多拉会自己退出），重复拉起无副作用。--dry 只管不发消息，修理动作照做。
-  let sseOk = await tcpOk(SSEFIX_PORT);
-  let sseDetail = `${SSEFIX_PORT} ${sseOk ? "在听" : "没在听"}`;
-  if (!sseOk) {
-    try {
-      const child = spawn(process.execPath, [SSEFIX_MJS], {
-        cwd: path.dirname(SSEFIX_MJS),
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      child.unref();
-      await new Promise((r) => setTimeout(r, 2500)); // 等它绑定端口
-      sseOk = await tcpOk(SSEFIX_PORT);
-      sseDetail = sseOk ? `掉线过，已自动拉起（${SSEFIX_PORT} 恢复在听）` : `掉线，自动拉起后仍没起来`;
-    } catch (e) {
-      sseDetail = `掉线，自动拉起失败：${(e instanceof Error ? e.message : String(e)).slice(0, 80)}`;
-    }
-    addAnomaly(
-      "ssefix",
-      "RP 代理",
-      sseOk
-        ? `RP 代理（聊天中转的必经之路）掉线过，巡检已自动拉起恢复；若反复发生要查崩溃原因`
-        : `RP 代理 ${SSEFIX_PORT} 掉线且自动拉起失败——RP 会收不到回复，手工跑 node tools/sse-fix-proxy.mjs 并查崩溃原因`,
-    );
-  }
-  addCheck("ssefix", "RP 代理", sseOk, sseDetail);
+  // 2.5 RP 代理（sse-fix-proxy 18801）看护——2026-11-29 停用：RP 班次退役（主人拍板），
+  // rp-nsfw provider 已从 openclaw.json 移除，代理无消费者。tools/sse-fix-proxy.mjs 文件保留作档案，
+  // 将来若复活 RP 班次：恢复本段看护 + 在 openclaw.json 重新登记 rp-nsfw provider（备份见本文件 .bak-rpoff-20261129）。
+  const sseOk = await tcpOk(SSEFIX_PORT);
+  addCheck("ssefix", "RP 代理", sseOk, `${SSEFIX_PORT} ${sseOk ? "在听（遗留进程）" : "已停（RP 退役，正常）"}`);
 
   // 3. 通道状态（网关都挂了就不重复查）
   let channelsDetail = "未查";

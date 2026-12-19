@@ -17,6 +17,8 @@ desktop.ini
 # 本地工具脚本（不入公开仓库）
 backup-private.cmd
 push-public.cmd
+# 门禁共享密钥（2026-11-29 gate 插件 WIP 的本机密钥，禁入公开仓）
+rana-web/.gate-secret
 
 # 本地临时文件与备份快照
 tmp-*
@@ -25,6 +27,9 @@ rana-web/tmp-*
 rana-web/openclaw.*
 rana-web/wechat-mode-*.cmd
 rana-web/fix-ws-path.mjs
+# git 大推送排查产物（根目录的对象清单/推送日志，排查完即弃，不入仓）
+/objs*.txt
+/push*-err.log
 # 修复手术前的原版快照（*.bak-<标记>-<日期>，回滚用，不入公开仓库）
 *.bak-*
 

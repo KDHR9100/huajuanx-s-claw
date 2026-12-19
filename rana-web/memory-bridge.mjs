@@ -256,7 +256,11 @@ try {
 } catch (e) { log('main side FAILED (will retry next run): ' + e.message); }
 
 try {
-  const rpEvts = readNewEvents('rana-rp', state.lastRpMs || NOW - 24 * 3600e3, CAP);
+  // 2026-11-29 主人拍板退役 RP 班次（agents.entries['rana-rp'] 与 rp-nsfw provider 已从 openclaw.json 移除）：
+  // 代理不在配置里就直接跳过 RP 腿，避免误走本地 LM Studio 兜底提炼旧积压。
+  const rpEvts = CFG.agents?.entries?.['rana-rp']
+    ? readNewEvents('rana-rp', state.lastRpMs || NOW - 24 * 3600e3, CAP)
+    : [];
   if (rpEvts.length) {
     const dialog = rpEvts.map(e => e.line).join('\n');
     const prompt = promptFor('陪伴', 'RP', dialog);

@@ -1,6 +1,6 @@
 // 用量页视图助手守门：格式化/区间汇总/模型构成/配色循环。
 import { describe, expect, it } from "vitest";
-import { fmtTokens, rangeTotal, modelMix, agentColor, type UsageDay } from "../../src/lib/usage-view";
+import { fmtTokens, fmtTokensOr, fmtTokensShort, rangeTotal, modelMix, agentColor, type UsageDay } from "../../src/lib/usage-view";
 
 const D1: UsageDay = {
   date: "2026-11-07",
@@ -20,6 +20,28 @@ describe("fmtTokens", () => {
     expect(fmtTokens(1234)).toBe("1.2k");
     expect(fmtTokens(1_234_567)).toBe("1.23M");
     expect(fmtTokens(undefined)).toBe("0");
+  });
+});
+
+describe("fmtTokensShort", () => {
+  it("k/M 一位小数；0 或空显示空串（侧栏/过程页口径）", () => {
+    expect(fmtTokensShort(0)).toBe("");
+    expect(fmtTokensShort(undefined)).toBe("");
+    expect(fmtTokensShort(-5)).toBe("");
+    expect(fmtTokensShort(999)).toBe("999");
+    expect(fmtTokensShort(1234)).toBe("1.2k");
+    expect(fmtTokensShort(999_500)).toBe("999.5k");
+    expect(fmtTokensShort(1_234_567)).toBe("1.2M");
+  });
+});
+
+describe("fmtTokensOr（用量面板口径）", () => {
+  it("缺数据显示「—」，0 照常显示 0；k/M 与 fmtTokens 同规则", () => {
+    expect(fmtTokensOr(undefined)).toBe("—");
+    expect(fmtTokensOr(null)).toBe("—");
+    expect(fmtTokensOr(0)).toBe("0");
+    expect(fmtTokensOr(1234)).toBe("1.2k");
+    expect(fmtTokensOr(1_234_567)).toBe("1.23M");
   });
 });
 
