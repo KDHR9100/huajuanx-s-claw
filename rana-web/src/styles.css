@@ -2815,6 +2815,25 @@ label.lib-cand { cursor: pointer; }
 .rui-total { font-size: 13px; }
 .rui-total b { font-size: 15px; }
 .rui-total span { display: block; font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.rui-total .rui-total-warn { color: var(--danger, #c0392b); }
+.rui-prep-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.rui-extra-text { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.rui-extra-text-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
+.rui-char-count { font-size: 11px; font-weight: 400; color: var(--text-dim); }
+.rui-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 96px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+}
 .rui-start-btn { margin-left: auto; }
 .rui-err { color: var(--danger, #c0392b); font-size: 12.5px; line-height: 1.5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rui-topbar { gap: 10px; }

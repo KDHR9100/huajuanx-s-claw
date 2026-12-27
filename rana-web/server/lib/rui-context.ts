@@ -1,5 +1,6 @@
 // Rui RP 上下文准备与快照（纯函数 + 文件读写，无顶层 I/O，便于单测）
 // 私有真源：STATE_HOME/rui-rp/config.json、STATE_HOME/rui-rp/sessions.json。
+// 上下文分层（2026-12-28）：固定系统基底 / AI 扮演角色 + 我的角色 OC / 世界书 / 补充设定 / 资料·记忆·技能·工具。
 // 角色卡正文与文件内容只在运行时读取，不写入公开仓库；接口只在本机回环中间件暴露。
 import fs from "node:fs";
 import path from "node:path";
@@ -11,11 +12,17 @@ export interface RuiFixedFileConfig {
 }
 
 export interface RuiFoldersConfig {
-  /** 角色卡文件夹（自动扫描其中的 .md，一张卡一个文件；文件名即 id） */
-  roleCards?: string;
-  /** 固定基础上下文文件夹（自动扫描其中的 .md，每局全部注入） */
+  /** 固定系统基底文件夹（自动扫描其中的 .md，每局全部注入） */
   fixed?: string;
-  /** 可选资料文件夹（自动扫描其中的 .md，作为「资料」组勾选） */
+  /** AI 扮演角色文件夹（一张卡一个文件；文件名即 id） */
+  aiRoles?: string;
+  /** 我的角色 OC 文件夹（可选；文件名即 id） */
+  userOcs?: string;
+  /** 世界书条目文件夹（多选） */
+  worldbook?: string;
+  /** 补充设定预设文件夹（多选；另可自由填写文本） */
+  extras?: string;
+  /** 可选资料文件夹（作为「资料」组勾选） */
   docs?: string;
 }
 
@@ -26,9 +33,20 @@ export interface RuiConfig {
   fixedFiles?: RuiFixedFileConfig[];
   rulesFile?: string;
   folders?: RuiFoldersConfig;
+  /** 网页准备页默认选中的 AI 角色 id；缺省时依次回退 qqDefaultAiRole / qqDefaultRoleCard / 第一张 */
+  defaultAiRole?: string;
+  /** 网页准备页默认选中的我的 OC id；空字符串表示默认不选；缺省时回退 qqDefaultUserOc */
+  defaultUserOc?: string;
+  /** QQ 默认 AI 角色 id */
+  qqDefaultAiRole?: string;
+  /** QQ 默认我的 OC id */
+  qqDefaultUserOc?: string;
+  defaultWorldbook?: string[];
+  defaultExtras?: string[];
+  /** 旧版字段，仅兼容读取，不再参与扫描 */
+  qqDefaultRoleCard?: string;
   roleCardDir?: string;
   roleCards?: Array<{ id: string; label?: string; file: string }>;
-  qqDefaultRoleCard?: string;
   contextRoot?: string;
   docsFiles?: string[];
   docsGlobs?: string[];
@@ -51,14 +69,20 @@ export interface RuiFixedItem {
   tok: number;
 }
 
-export interface RuiRoleCardItem {
+/** 通用卡片条目：AI 角色 / 我的 OC / 世界书 / 补充设定预设 */
+export interface RuiCardItem {
   id: string;
   label: string;
   source: string;
   content: string;
   chars: number;
   tok: number;
+  /** 是否为配置中的默认候选项（页面显示「默认」标记） */
+  default?: boolean;
 }
+
+/** 旧版类型名，保留导出以免其他模块引用断裂 */
+export type RuiRoleCardItem = RuiCardItem;
 
 export interface RuiFileItem {
   id: string;
@@ -105,13 +129,19 @@ export interface RuiOptions {
   defaultModel: string;
   limits: { itemMaxChars: number; totalMaxChars: number };
   fixed: RuiFixedItem[];
-  roleCards: RuiRoleCardItem[];
+  aiRoles: RuiCardItem[];
+  userOcs: RuiCardItem[];
+  worldbook: RuiCardItem[];
+  extras: RuiCardItem[];
   files: RuiFileItem[];
   skills: RuiSkillItem[];
   tools: RuiToolItem[];
   models: RuiModelItem[];
   defaults: {
-    roleCardId: string;
+    aiRoleId: string;
+    userOcId: string;
+    worldbookIds: string[];
+    extraPresetIds: string[];
     fileIds: string[];
     skillIds: string[];
     toolIds: string[];
@@ -120,7 +150,11 @@ export interface RuiOptions {
 }
 
 export interface RuiSelection {
-  roleCardId: string;
+  aiRoleId: string;
+  userOcId: string;
+  worldbookIds: string[];
+  extraPresetIds: string[];
+  extraText: string;
   fileIds: string[];
   skillIds: string[];
   toolIds: string[];
@@ -136,8 +170,20 @@ export interface RuiSummaryItem {
   description?: string;
 }
 
+export interface RuiExtraSummary {
+  presets: RuiSummaryItem[];
+  textChars: number;
+  textTok: number;
+  tok: number;
+}
+
 export interface RuiSummary {
-  roleCard: { id: string; label: string; source: string; tok: number } | null;
+  /** 旧版 v1 单角色卡摘要（只兼容读取） */
+  roleCard?: { id: string; label: string; source: string; tok: number } | null;
+  aiRole?: { id: string; label: string; source: string; tok: number } | null;
+  userOc?: { id: string; label: string; source: string; tok: number } | null;
+  worldbook?: RuiSummaryItem[];
+  extras?: RuiExtraSummary | null;
   fixed: RuiSummaryItem[];
   files: RuiSummaryItem[];
   skills: RuiSummaryItem[];
@@ -147,19 +193,66 @@ export interface RuiSummary {
   note: string;
 }
 
+/** 接口对外返回的摘要（统一新旧快照口径；不含正文） */
+export interface RuiPublicSummary {
+  aiRole: { id: string; label: string; source: string; tok: number } | null;
+  userOc: { id: string; label: string; source: string; tok: number } | null;
+  worldbook: RuiSummaryItem[];
+  extras: RuiExtraSummary | null;
+  fixed: RuiSummaryItem[];
+  files: RuiSummaryItem[];
+  skills: RuiSummaryItem[];
+  tools: RuiSummaryItem[];
+  totalTok: number;
+  estimated: true;
+  note: string;
+}
+
+export interface RuiExtraSnapshot {
+  presets: RuiCardItem[];
+  text: string;
+  chars: number;
+  tok: number;
+}
+
 export interface RuiSnapshot {
-  version: 1;
+  version: 1 | 2;
   sessionKey: string;
   createdAt: string;
   source: "prepared" | "default";
   agentId: string;
   model: string;
   fixed: RuiFixedItem[];
-  roleCard: RuiRoleCardItem | null;
+  /** 旧版 v1 单角色卡；新快照不再写入 */
+  roleCard?: RuiRoleCardItem | null;
+  aiRole?: RuiCardItem | null;
+  userOc?: RuiCardItem | null;
+  worldbook?: RuiCardItem[];
+  extras?: RuiExtraSnapshot | null;
   files: RuiFileItem[];
   skills: RuiSkillItem[];
   tools: RuiToolItem[];
   summary: RuiSummary;
+}
+
+export interface RuiPublicSnapshot {
+  version: number;
+  sessionKey: string;
+  createdAt: string;
+  source: "prepared" | "default";
+  agentId: string;
+  model: string;
+  /** 是否为旧版单角色卡快照（仅用于展示提示） */
+  legacy: boolean;
+  fixed: Array<Omit<RuiFixedItem, "content">>;
+  aiRole: Omit<RuiCardItem, "content"> | null;
+  userOc: Omit<RuiCardItem, "content"> | null;
+  worldbook: Array<Omit<RuiCardItem, "content">>;
+  extras: { presets: Array<Omit<RuiCardItem, "content">>; textChars: number; textTok: number; chars: number; tok: number } | null;
+  files: Array<Omit<RuiFileItem, "content">>;
+  skills: Array<Omit<RuiSkillItem, "content">>;
+  tools: RuiToolItem[];
+  summary: RuiPublicSummary;
 }
 
 export interface RuiSessionStore {
@@ -223,8 +316,11 @@ function posixRel(rel: string): string {
 
 /** 目录即导入的默认文件夹（相对状态目录）；配置可用 folders.* 覆盖 */
 export const DEFAULT_RUI_FOLDERS = {
-  roleCards: "workspace-rui-rp/cards",
   fixed: "workspace-rui-rp/fixed",
+  aiRoles: "workspace-rui-rp/characters",
+  userOcs: "workspace-rui-rp/oc",
+  worldbook: "workspace-rui-rp/worldbook",
+  extras: "workspace-rui-rp/extras",
   docs: "workspace-rui-rp/docs",
 } as const;
 
@@ -274,6 +370,25 @@ function listMarkdownDocsUnder(stateHome: string, relDir: string): MarkdownDoc[]
     }
   }
   return out;
+}
+
+function listFolderCards(stateHome: string, relDir: string, itemMax: number): RuiCardItem[] {
+  return listMarkdownDocsUnder(stateHome, relDir).map((doc) => {
+    const content = truncateText(doc.content, itemMax);
+    return {
+      id: doc.stem,
+      label: doc.title,
+      source: posixRel(`${relDir}/${doc.fileName}`),
+      content,
+      chars: content.length,
+      tok: roughTokens(content),
+    };
+  });
+}
+
+function markCardDefaults(items: RuiCardItem[], defaultIds: string[]): RuiCardItem[] {
+  const set = new Set(defaultIds);
+  return items.map((item) => ({ ...item, default: set.has(item.id) }));
 }
 
 function expandGlob(root: string, pattern: string): string[] {
@@ -362,14 +477,19 @@ function readOpenclawModels(openclawCfg: unknown, defaultModel: string): RuiMode
 
 export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOptions {
   const cfg = readRuiConfig(stateHome);
-  const itemMax = Number(cfg.limits?.itemMaxChars) > 0 ? Number(cfg.limits?.itemMaxChars) : 40000;
-  const totalMax = Number(cfg.limits?.totalMaxChars) > 0 ? Number(cfg.limits?.totalMaxChars) : 160000;
+  const itemMaxCfg = Number(cfg.limits?.itemMaxChars);
+  const totalMaxCfg = Number(cfg.limits?.totalMaxChars);
+  const itemMax = itemMaxCfg > 0 ? itemMaxCfg : 40000;
+  const totalMax = totalMaxCfg > 0 ? totalMaxCfg : 160000;
   const defaultModel = String(cfg.defaultModel || "").trim();
   if (!defaultModel) throw new Error("Rui RP 配置缺少 defaultModel");
 
   const folders = {
-    roleCards: String(cfg.folders?.roleCards || DEFAULT_RUI_FOLDERS.roleCards),
     fixed: String(cfg.folders?.fixed || DEFAULT_RUI_FOLDERS.fixed),
+    aiRoles: String(cfg.folders?.aiRoles || DEFAULT_RUI_FOLDERS.aiRoles),
+    userOcs: String(cfg.folders?.userOcs || DEFAULT_RUI_FOLDERS.userOcs),
+    worldbook: String(cfg.folders?.worldbook || DEFAULT_RUI_FOLDERS.worldbook),
+    extras: String(cfg.folders?.extras || DEFAULT_RUI_FOLDERS.extras),
     docs: String(cfg.folders?.docs || DEFAULT_RUI_FOLDERS.docs),
   };
 
@@ -393,22 +513,28 @@ export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOp
     pushFixed(doc.stem, doc.title, posixRel(`${folders.fixed}/${doc.fileName}`), doc.content);
   }
 
-  const roleCards: RuiRoleCardItem[] = [];
-  const seenRole = new Set<string>();
-  const pushRole = (id: string, label: string, source: string, raw: string) => {
-    if (!id || !raw.trim() || seenRole.has(id)) return;
-    seenRole.add(id);
-    const content = truncateText(raw, itemMax);
-    roleCards.push({ id, label, source, content, chars: content.length, tok: roughTokens(content) });
-  };
-  const roleCardDir = String(cfg.roleCardDir || "workspace/personal");
-  for (const rc of cfg.roleCards ?? []) {
-    if (!rc?.id || !rc?.file) continue;
-    pushRole(String(rc.id), String(rc.label || rc.id), posixRel(`${roleCardDir}/${rc.file}`), readTextUnder(stateHome, `${roleCardDir}/${rc.file}`));
-  }
-  for (const doc of listMarkdownDocsUnder(stateHome, folders.roleCards)) {
-    pushRole(doc.stem, doc.title, posixRel(`${folders.roleCards}/${doc.fileName}`), doc.content);
-  }
+  const aiRolesRaw = listFolderCards(stateHome, folders.aiRoles, itemMax);
+  const userOcsRaw = listFolderCards(stateHome, folders.userOcs, itemMax);
+  const worldbookRaw = listFolderCards(stateHome, folders.worldbook, itemMax);
+  const extrasRaw = listFolderCards(stateHome, folders.extras, itemMax);
+
+  const aiIds = new Set(aiRolesRaw.map((r) => r.id));
+  const aiDefault = [cfg.defaultAiRole, cfg.qqDefaultAiRole, cfg.qqDefaultRoleCard]
+    .map((x) => String(x || "").trim())
+    .find((id) => id && aiIds.has(id)) ?? aiRolesRaw[0]?.id ?? "";
+  const aiRoles = markCardDefaults(aiRolesRaw, aiDefault ? [aiDefault] : []);
+
+  const ocIds = new Set(userOcsRaw.map((r) => r.id));
+  const ocDefaultRaw = cfg.defaultUserOc !== undefined ? cfg.defaultUserOc : cfg.qqDefaultUserOc;
+  const userOcDefault = String(ocDefaultRaw || "").trim();
+  const userOcId = userOcDefault && ocIds.has(userOcDefault) ? userOcDefault : "";
+  const userOcs = markCardDefaults(userOcsRaw, userOcId ? [userOcId] : []);
+
+  const worldbookIds = asStringArray(cfg.defaultWorldbook).filter((id) => worldbookRaw.some((w) => w.id === id));
+  const worldbook = markCardDefaults(worldbookRaw, worldbookIds);
+
+  const extraPresetIds = asStringArray(cfg.defaultExtras).filter((id) => extrasRaw.some((e) => e.id === id));
+  const extras = markCardDefaults(extrasRaw, extraPresetIds);
 
   const rootRel = String(cfg.contextRoot || "workspace-main");
   const root = path.join(stateHome, rootRel);
@@ -503,8 +629,6 @@ export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOp
     });
   }
 
-  const validRoleIds = new Set(roleCards.map((r) => r.id));
-  const defaultRoleCard = [String(cfg.qqDefaultRoleCard || ""), ...roleCards.map((r) => r.id)].find((id) => validRoleIds.has(id)) ?? "";
   const models = readOpenclawModels(openclawCfg, defaultModel);
   const modelIds = new Set(models.map((m) => m.id));
   const model = modelIds.has(defaultModel) ? defaultModel : models[0]?.id ?? defaultModel;
@@ -513,13 +637,19 @@ export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOp
     defaultModel: model,
     limits: { itemMaxChars: itemMax, totalMaxChars: totalMax },
     fixed,
-    roleCards,
+    aiRoles,
+    userOcs,
+    worldbook,
+    extras,
     files,
     skills,
     tools,
     models,
     defaults: {
-      roleCardId: defaultRoleCard,
+      aiRoleId: aiDefault,
+      userOcId,
+      worldbookIds,
+      extraPresetIds,
       fileIds: files.filter((f) => f.default).map((f) => f.id),
       skillIds: skills.filter((s) => s.default).map((s) => s.id),
       toolIds: tools.filter((t) => t.default).map((t) => t.id),
@@ -531,9 +661,15 @@ export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOp
 /** 校验准备页提交的选择；任何不存在的 id 都拒绝，防止未授权内容混入快照 */
 export function normalizeRuiSelection(options: RuiOptions, raw: unknown): RuiSelection {
   const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const roleCardId = typeof obj.roleCardId === "string" ? obj.roleCardId : "";
-  if (!roleCardId) throw new Error("请先选择本局角色卡（选定后本局不可取消）");
-  if (!options.roleCards.some((r) => r.id === roleCardId)) throw new Error("本局角色卡不存在或不可用");
+  let aiRoleId = typeof obj.aiRoleId === "string" ? obj.aiRoleId.trim() : "";
+  // 兼容旧页面缓存或旧调用方：roleCardId 视为 aiRoleId（仅当新字段缺失时）
+  if (!aiRoleId && typeof obj.roleCardId === "string") aiRoleId = obj.roleCardId.trim();
+  if (!aiRoleId) throw new Error("请先选择 AI 扮演角色（必选）");
+  if (!options.aiRoles.some((r) => r.id === aiRoleId)) throw new Error("AI 扮演角色不存在或不可用");
+
+  const userOcId = typeof obj.userOcId === "string" ? obj.userOcId.trim() : "";
+  if (userOcId && !options.userOcs.some((r) => r.id === userOcId)) throw new Error("我的角色 OC 不存在或不可用");
+
   const subset = (label: string, ids: string[], valid: Set<string>): string[] => {
     const out: string[] = [];
     for (const id of ids) {
@@ -542,37 +678,27 @@ export function normalizeRuiSelection(options: RuiOptions, raw: unknown): RuiSel
     }
     return out;
   };
+  const worldbookIds = subset("世界书条目", asStringArray(obj.worldbookIds), new Set(options.worldbook.map((w) => w.id)));
+  const extraPresetIds = subset("补充设定预设", asStringArray(obj.extraPresetIds), new Set(options.extras.map((e) => e.id)));
+  let extraText = typeof obj.extraText === "string" ? obj.extraText.replace(/\r\n/g, "\n").trim() : "";
+  if (extraText.length > options.limits.itemMaxChars) extraText = truncateText(extraText, options.limits.itemMaxChars);
   const fileIds = subset("文件上下文", asStringArray(obj.fileIds), new Set(options.files.map((f) => f.id)));
   const skillIds = subset("本地技能", asStringArray(obj.skillIds), new Set(options.skills.map((s) => s.id)));
   const toolIds = subset("工具", asStringArray(obj.toolIds), new Set(options.tools.map((t) => t.id)));
   const model = typeof obj.model === "string" && obj.model.trim() ? obj.model.trim() : options.defaultModel;
   if (!options.models.some((m) => m.id === model)) throw new Error("所选模型不在可用模型列表中");
-  return { roleCardId, fileIds, skillIds, toolIds, model };
-}
-
-function fitBudget<T extends { content: string; chars: number; tok: number }>(items: T[], budget: number): T[] {
-  let left = budget;
-  const out: T[] = [];
-  for (const item of items) {
-    if (left <= 0) break;
-    const next = { ...item };
-    if (next.content.length > left) {
-      next.content = truncateText(next.content, left);
-      next.chars = next.content.length;
-      next.tok = roughTokens(next.content);
-    }
-    left -= next.content.length;
-    out.push(next);
-  }
-  return out;
+  return { aiRoleId, userOcId, worldbookIds, extraPresetIds, extraText, fileIds, skillIds, toolIds, model };
 }
 
 export function defaultRuiSelection(options: RuiOptions): RuiSelection {
-  const roleCardId = options.roleCards.some((r) => r.id === options.defaults.roleCardId)
-    ? options.defaults.roleCardId
-    : options.roleCards[0]?.id ?? "";
+  const aiRoleId = options.aiRoles.some((r) => r.id === options.defaults.aiRoleId) ? options.defaults.aiRoleId : "";
+  const userOcId = options.userOcs.some((r) => r.id === options.defaults.userOcId) ? options.defaults.userOcId : "";
   return normalizeRuiSelection(options, {
-    roleCardId,
+    aiRoleId,
+    userOcId,
+    worldbookIds: options.defaults.worldbookIds.filter((id) => options.worldbook.some((w) => w.id === id)),
+    extraPresetIds: options.defaults.extraPresetIds.filter((id) => options.extras.some((e) => e.id === id)),
+    extraText: "",
     fileIds: options.defaults.fileIds,
     skillIds: options.defaults.skillIds,
     toolIds: options.defaults.toolIds,
@@ -583,53 +709,114 @@ export function defaultRuiSelection(options: RuiOptions): RuiSelection {
 export function buildRuiSnapshot(options: RuiOptions, selectionInput: RuiSelection, sessionKey: string, source: RuiSnapshot["source"] = "prepared"): RuiSnapshot {
   const selection = normalizeRuiSelection(options, selectionInput);
   const fixed = options.fixed.map((f) => ({ ...f }));
-  const roleCard = options.roleCards.find((r) => r.id === selection.roleCardId) ?? null;
-  if (!roleCard) throw new Error("本局角色卡不存在或不可用");
-  const pickedFiles = selection.fileIds
+  const aiPick = options.aiRoles.find((r) => r.id === selection.aiRoleId) ?? null;
+  if (!aiPick) throw new Error("AI 扮演角色不存在或不可用");
+  const ocPick = selection.userOcId ? options.userOcs.find((r) => r.id === selection.userOcId) ?? null : null;
+  const wbPicks = selection.worldbookIds
+    .map((id) => options.worldbook.find((w) => w.id === id))
+    .filter((w): w is RuiCardItem => Boolean(w));
+  const extraPicks = selection.extraPresetIds
+    .map((id) => options.extras.find((e) => e.id === id))
+    .filter((e): e is RuiCardItem => Boolean(e));
+  const filePicks = selection.fileIds
     .map((id) => options.files.find((f) => f.id === id))
-    .filter((f): f is RuiFileItem => Boolean(f))
-    .map((f) => ({ ...f }));
-  const pickedSkills = selection.skillIds
+    .filter((f): f is RuiFileItem => Boolean(f));
+  const skillPicks = selection.skillIds
     .map((id) => options.skills.find((s) => s.id === id))
-    .filter((s): s is RuiSkillItem => Boolean(s))
-    .map((s) => ({ ...s }));
-  const pickedTools = selection.toolIds
+    .filter((s): s is RuiSkillItem => Boolean(s));
+  const toolPicks = selection.toolIds
     .map((id) => options.tools.find((t) => t.id === id))
-    .filter((t): t is RuiToolItem => Boolean(t))
-    .map((t) => ({ ...t }));
+    .filter((t): t is RuiToolItem => Boolean(t));
 
-  const fileBudget = options.limits.totalMaxChars;
-  const fittedFiles = fitBudget(pickedFiles, fileBudget);
-  const usedByFiles = fittedFiles.reduce((n, f) => n + f.content.length, 0);
-  const fittedSkills = fitBudget(pickedSkills, Math.max(0, fileBudget - usedByFiles));
+  // 统一按「AI 角色 → 我的 OC → 世界书 → 补充设定预设 → 补充文本 → 文件/记忆 → 技能」顺序消耗总量预算
+  let left = options.limits.totalMaxChars;
+  const take = <T extends { content: string; chars: number; tok: number }>(item: T): T | null => {
+    if (left <= 0) return null;
+    const next = { ...item };
+    if (next.content.length > left) {
+      next.content = truncateText(next.content, left);
+      next.chars = next.content.length;
+      next.tok = roughTokens(next.content);
+    }
+    left -= next.content.length;
+    return next;
+  };
+  const fitList = <T extends { content: string; chars: number; tok: number }>(items: T[]): T[] => {
+    const out: T[] = [];
+    for (const item of items) {
+      if (left <= 0) break;
+      const fitted = take(item);
+      if (fitted) out.push(fitted);
+    }
+    return out;
+  };
+
+  const aiRole = take(aiPick) ?? { ...aiPick, content: "", chars: 0, tok: 0 };
+  const userOc = ocPick ? take(ocPick) : null;
+  const worldbook = fitList(wbPicks);
+  const extraPresets = fitList(extraPicks);
+  let extraText = "";
+  let extraTextTok = 0;
+  if (selection.extraText) {
+    const fittedText = take({ content: selection.extraText, chars: selection.extraText.length, tok: roughTokens(selection.extraText) });
+    if (fittedText) {
+      extraText = fittedText.content;
+      extraTextTok = fittedText.tok;
+    }
+  }
+  const files = fitList(filePicks);
+  const skills = fitList(skillPicks);
+
+  const extrasChars = extraPresets.reduce((n, p) => n + p.content.length, 0) + extraText.length;
+  const extrasTok = extraPresets.reduce((n, p) => n + p.tok, 0) + extraTextTok;
+  const extras: RuiExtraSnapshot | null =
+    extraPresets.length > 0 || extraText.trim().length > 0
+      ? { presets: extraPresets, text: extraText, chars: extrasChars, tok: extrasTok }
+      : null;
 
   const summary: RuiSummary = {
-    roleCard: { id: roleCard.id, label: roleCard.label, source: roleCard.source, tok: roleCard.tok },
+    aiRole: { id: aiRole.id, label: aiRole.label, source: aiRole.source, tok: aiRole.tok },
+    userOc: userOc ? { id: userOc.id, label: userOc.label, source: userOc.source, tok: userOc.tok } : null,
+    worldbook: worldbook.map((w) => ({ id: w.id, label: w.label, source: w.source, tok: w.tok })),
+    extras: extras
+      ? {
+          presets: extras.presets.map((p) => ({ id: p.id, label: p.label, source: p.source, tok: p.tok })),
+          textChars: extras.text.length,
+          textTok: extraTextTok,
+          tok: extras.tok,
+        }
+      : null,
     fixed: fixed.map((f) => ({ id: f.id, label: f.label, source: f.source, tok: f.tok })),
-    files: fittedFiles.map((f) => ({ id: f.id, label: f.label, source: f.source, group: f.group, tok: f.tok })),
-    skills: fittedSkills.map((s) => ({ id: s.id, label: s.label, source: s.source, tok: s.tok, description: s.description })),
-    tools: pickedTools.map((t) => ({ id: t.id, label: t.label, tok: t.tok, description: t.description })),
+    files: files.map((f) => ({ id: f.id, label: f.label, source: f.source, group: f.group, tok: f.tok })),
+    skills: skills.map((s) => ({ id: s.id, label: s.label, source: s.source, tok: s.tok, description: s.description })),
+    tools: toolPicks.map((t) => ({ id: t.id, label: t.label, tok: t.tok, description: t.description })),
     totalTok:
       fixed.reduce((n, f) => n + f.tok, 0) +
-      roleCard.tok +
-      fittedFiles.reduce((n, f) => n + f.tok, 0) +
-      fittedSkills.reduce((n, s) => n + s.tok, 0) +
-      pickedTools.reduce((n, t) => n + t.tok, 0),
+      aiRole.tok +
+      (userOc?.tok ?? 0) +
+      worldbook.reduce((n, w) => n + w.tok, 0) +
+      (extras?.tok ?? 0) +
+      files.reduce((n, f) => n + f.tok, 0) +
+      skills.reduce((n, s) => n + s.tok, 0) +
+      toolPicks.reduce((n, t) => n + t.tok, 0),
     estimated: true,
     note: SUMMARY_NOTE,
   };
   return {
-    version: 1,
+    version: 2,
     sessionKey,
     createdAt: new Date().toISOString(),
     source,
     agentId: options.agentId,
     model: selection.model,
     fixed,
-    roleCard,
-    files: fittedFiles,
-    skills: fittedSkills,
-    tools: pickedTools,
+    aiRole,
+    userOc,
+    worldbook,
+    extras,
+    files,
+    skills,
+    tools: toolPicks,
     summary,
   };
 }
@@ -649,7 +836,10 @@ export function readRuiSessionStore(stateHome: string): RuiSessionStore {
 export function getRuiSnapshot(stateHome: string, sessionKey: string): RuiSnapshot | null {
   const store = readRuiSessionStore(stateHome);
   const snap = store.sessions[sessionKey];
-  return snap && typeof snap === "object" && snap.summary ? snap : null;
+  if (!snap || typeof snap !== "object") return null;
+  // 旧版插件写出的默认快照可能没有 summary（甚至没有 model）；只要含任一角色字段就按冻结快照读取
+  if (!snap.summary && !snap.roleCard && !snap.aiRole) return null;
+  return snap;
 }
 
 /** 首次写入后即冻结：已有快照绝不覆盖（防止新默认值静默改写已有会话） */
@@ -669,26 +859,95 @@ export function saveRuiSnapshotIfAbsent(
   return { written: true };
 }
 
-export function publicSnapshot(snapshot: RuiSnapshot): Omit<RuiSnapshot, "fixed" | "roleCard" | "files" | "skills" | "tools"> & {
-  fixed: Array<Omit<RuiFixedItem, "content">>;
-  roleCard: Omit<RuiRoleCardItem, "content"> | null;
-  files: Array<Omit<RuiFileItem, "content">>;
-  skills: Array<Omit<RuiSkillItem, "content">>;
-  tools: RuiToolItem[];
-} {
+type StripContent<T> = Omit<T, "content">;
+
+export function publicSnapshot(snapshot: RuiSnapshot): RuiPublicSnapshot {
+  const legacyRole = snapshot.roleCard ?? null;
+  const legacy = !snapshot.aiRole && Boolean(legacyRole);
+  const aiRole = snapshot.aiRole ?? legacyRole;
+  const sum = (snapshot.summary ?? {}) as Partial<RuiSummary>;
+  const tokOf = (item: { tok?: number; content?: string }) =>
+    typeof item.tok === "number" ? item.tok : roughTokens(item.content ?? "");
+  const legacySumRole = legacyRole
+    ? { id: legacyRole.id, label: legacyRole.label, source: legacyRole.source, tok: tokOf(legacyRole) }
+    : null;
+  const sumAi = sum.aiRole ?? sum.roleCard ?? legacySumRole;
+  const sumOc = sum.userOc ?? null;
+  const worldbookItems = snapshot.worldbook ?? [];
+  const fixedItems = snapshot.fixed ?? [];
+  const fileItems = snapshot.files ?? [];
+  const skillItems = snapshot.skills ?? [];
+  const toolItems = snapshot.tools ?? [];
+  const extrasSnap = snapshot.extras ?? null;
+  const sumWorldbook: RuiSummaryItem[] =
+    sum.worldbook ??
+    worldbookItems.map((w) => ({ id: w.id, label: w.label, source: w.source, tok: tokOf(w) }));
+  const sumExtras: RuiExtraSummary | null =
+    sum.extras ??
+    (extrasSnap
+      ? {
+          presets: (extrasSnap.presets ?? []).map((p) => ({ id: p.id, label: p.label, source: p.source, tok: tokOf(p) })),
+          textChars: (extrasSnap.text ?? "").length,
+          textTok: roughTokens(extrasSnap.text ?? ""),
+          tok: typeof extrasSnap.tok === "number" ? extrasSnap.tok : 0,
+        }
+      : null);
+  const sumFixed: RuiSummaryItem[] =
+    sum.fixed ?? fixedItems.map((f) => ({ id: f.id, label: f.label, source: f.source, tok: tokOf(f) }));
+  const sumFiles: RuiSummaryItem[] =
+    sum.files ?? fileItems.map((f) => ({ id: f.id, label: f.label, source: f.source, group: f.group, tok: tokOf(f) }));
+  const sumSkills: RuiSummaryItem[] =
+    sum.skills ??
+    skillItems.map((s) => ({ id: s.id, label: s.label, source: s.source, tok: tokOf(s), description: s.description }));
+  const sumTools: RuiSummaryItem[] =
+    sum.tools ?? toolItems.map((t) => ({ id: t.id, label: t.label, tok: typeof t.tok === "number" ? t.tok : 0, description: t.description }));
+  const computedTotal =
+    sumFixed.reduce((n, f) => n + f.tok, 0) +
+    (sumAi?.tok ?? 0) +
+    (sumOc?.tok ?? 0) +
+    sumWorldbook.reduce((n, w) => n + w.tok, 0) +
+    (sumExtras?.tok ?? 0) +
+    sumFiles.reduce((n, f) => n + f.tok, 0) +
+    sumSkills.reduce((n, s) => n + s.tok, 0) +
+    sumTools.reduce((n, t) => n + t.tok, 0);
+  const summary: RuiPublicSummary = {
+    aiRole: sumAi ? { id: sumAi.id, label: sumAi.label, source: sumAi.source, tok: sumAi.tok } : null,
+    userOc: sumOc ? { id: sumOc.id, label: sumOc.label, source: sumOc.source, tok: sumOc.tok } : null,
+    worldbook: sumWorldbook.map((w) => ({ ...w })),
+    extras: sumExtras ? { ...sumExtras, presets: sumExtras.presets.map((p) => ({ ...p })) } : null,
+    fixed: sumFixed.map((f) => ({ ...f })),
+    files: sumFiles.map((f) => ({ ...f })),
+    skills: sumSkills.map((s) => ({ ...s })),
+    tools: sumTools.map((t) => ({ ...t })),
+    totalTok: typeof sum.totalTok === "number" ? sum.totalTok : computedTotal,
+    estimated: true,
+    note: sum.note || SUMMARY_NOTE,
+  };
   return {
-    version: snapshot.version,
+    version: snapshot.version ?? 1,
     sessionKey: snapshot.sessionKey,
     createdAt: snapshot.createdAt,
     source: snapshot.source,
     agentId: snapshot.agentId,
-    model: snapshot.model,
-    fixed: snapshot.fixed.map(({ content: _c, ...rest }) => rest),
-    roleCard: snapshot.roleCard ? (({ content: _c, ...rest }) => rest)(snapshot.roleCard) : null,
-    files: snapshot.files.map(({ content: _c, ...rest }) => rest),
-    skills: snapshot.skills.map(({ content: _c, ...rest }) => rest),
-    tools: snapshot.tools,
-    summary: snapshot.summary,
+    model: snapshot.model || "",
+    legacy,
+    fixed: fixedItems.map(({ content: _c, ...rest }): StripContent<RuiFixedItem> => rest),
+    aiRole: aiRole ? (({ content: _c, ...rest }): StripContent<RuiCardItem> => rest)(aiRole) : null,
+    userOc: snapshot.userOc ? (({ content: _c, ...rest }): StripContent<RuiCardItem> => rest)(snapshot.userOc) : null,
+    worldbook: worldbookItems.map(({ content: _c, ...rest }): StripContent<RuiCardItem> => rest),
+    extras: extrasSnap
+      ? {
+          presets: (extrasSnap.presets ?? []).map(({ content: _c, ...rest }): StripContent<RuiCardItem> => rest),
+          textChars: (extrasSnap.text ?? "").length,
+          textTok: roughTokens(extrasSnap.text ?? ""),
+          chars: extrasSnap.chars ?? (extrasSnap.text ?? "").length,
+          tok: extrasSnap.tok ?? 0,
+        }
+      : null,
+    files: fileItems.map(({ content: _c, ...rest }): StripContent<RuiFileItem> => rest),
+    skills: skillItems.map(({ content: _c, ...rest }): StripContent<RuiSkillItem> => rest),
+    tools: toolItems,
+    summary,
   };
 }
 
@@ -697,7 +956,7 @@ export function effectiveRuiSession(
   stateHome: string,
   options: RuiOptions,
   sessionKey: string,
-): { bound: boolean; source: "stored" | "default"; snapshot: ReturnType<typeof publicSnapshot> } {
+): { bound: boolean; source: "stored" | "default"; snapshot: RuiPublicSnapshot } {
   const stored = getRuiSnapshot(stateHome, sessionKey);
   if (stored) return { bound: true, source: "stored", snapshot: publicSnapshot(stored) };
   let snapshot: RuiSnapshot | null = null;
@@ -708,7 +967,10 @@ export function effectiveRuiSession(
   }
   if (!snapshot) {
     const empty: RuiSummary = {
-      roleCard: null,
+      aiRole: null,
+      userOc: null,
+      worldbook: [],
+      extras: null,
       fixed: options.fixed.map((f) => ({ id: f.id, label: f.label, source: f.source, tok: f.tok })),
       files: [],
       skills: [],
@@ -718,14 +980,17 @@ export function effectiveRuiSession(
       note: SUMMARY_NOTE,
     };
     const fallback: RuiSnapshot = {
-      version: 1,
+      version: 2,
       sessionKey,
       createdAt: new Date().toISOString(),
       source: "default",
       agentId: options.agentId,
       model: options.defaultModel,
       fixed: options.fixed,
-      roleCard: null,
+      aiRole: null,
+      userOc: null,
+      worldbook: [],
+      extras: null,
       files: [],
       skills: [],
       tools: [],
