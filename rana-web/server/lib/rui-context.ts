@@ -10,12 +10,22 @@ export interface RuiFixedFileConfig {
   file: string;
 }
 
+export interface RuiFoldersConfig {
+  /** 角色卡文件夹（自动扫描其中的 .md，一张卡一个文件；文件名即 id） */
+  roleCards?: string;
+  /** 固定基础上下文文件夹（自动扫描其中的 .md，每局全部注入） */
+  fixed?: string;
+  /** 可选资料文件夹（自动扫描其中的 .md，作为「资料」组勾选） */
+  docs?: string;
+}
+
 export interface RuiConfig {
   version?: number;
   agentId?: string;
   defaultModel?: string;
   fixedFiles?: RuiFixedFileConfig[];
   rulesFile?: string;
+  folders?: RuiFoldersConfig;
   roleCardDir?: string;
   roleCards?: Array<{ id: string; label?: string; file: string }>;
   qqDefaultRoleCard?: string;
@@ -211,6 +221,61 @@ function posixRel(rel: string): string {
   return rel.split(path.sep).join("/");
 }
 
+/** 目录即导入的默认文件夹（相对状态目录）；配置可用 folders.* 覆盖 */
+export const DEFAULT_RUI_FOLDERS = {
+  roleCards: "workspace-rui-rp/cards",
+  fixed: "workspace-rui-rp/fixed",
+  docs: "workspace-rui-rp/docs",
+} as const;
+
+/** 取首个一级标题作为展示名；没有标题时退回文件名 */
+function markdownTitle(text: string, fallback: string): string {
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^#\s+(.+)$/.exec(line.trim());
+    if (m) {
+      const title = m[1].replace(/[*_`]/g, "").trim().slice(0, 80);
+      if (title) return title;
+    }
+  }
+  return fallback;
+}
+
+interface MarkdownDoc {
+  fileName: string;
+  stem: string;
+  title: string;
+  content: string;
+}
+
+/** 扫描文件夹顶层的 .md（忽略 README.md、点开头与下划线开头的草稿/占位文件）；不做递归 */
+function listMarkdownDocsUnder(stateHome: string, relDir: string): MarkdownDoc[] {
+  const dir = resolveUnder(stateHome, relDir);
+  if (!dir) return [];
+  let names: string[];
+  try {
+    names = fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isFile() && /\.md$/i.test(d.name))
+      .map((d) => d.name)
+      .filter((n) => !/^readme\.md$/i.test(n) && !n.startsWith(".") && !n.startsWith("_"))
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+  const out: MarkdownDoc[] = [];
+  for (const fileName of names) {
+    try {
+      const content = fs.readFileSync(path.join(dir, fileName), "utf8").replace(/^\uFEFF/, "");
+      if (!content.trim()) continue;
+      const stem = fileName.replace(/\.md$/i, "");
+      out.push({ fileName, stem, title: markdownTitle(content, stem), content });
+    } catch {
+      /* 单文件读失败跳过 */
+    }
+  }
+  return out;
+}
+
 function expandGlob(root: string, pattern: string): string[] {
   const m = /^([^/]+)\/\*\.md$/.exec(pattern.trim());
   if (!m) return [];
@@ -302,40 +367,47 @@ export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOp
   const defaultModel = String(cfg.defaultModel || "").trim();
   if (!defaultModel) throw new Error("Rui RP 配置缺少 defaultModel");
 
+  const folders = {
+    roleCards: String(cfg.folders?.roleCards || DEFAULT_RUI_FOLDERS.roleCards),
+    fixed: String(cfg.folders?.fixed || DEFAULT_RUI_FOLDERS.fixed),
+    docs: String(cfg.folders?.docs || DEFAULT_RUI_FOLDERS.docs),
+  };
+
   const fixed: RuiFixedItem[] = [];
+  const seenFixed = new Set<string>();
+  const pushFixed = (id: string, label: string, source: string, content: string) => {
+    if (!content.trim() || seenFixed.has(source)) return;
+    seenFixed.add(source);
+    fixed.push({ id, label, source, content, chars: content.length, tok: roughTokens(content) });
+  };
   const fixedDefs = Array.isArray(cfg.fixedFiles) && cfg.fixedFiles.length > 0
     ? cfg.fixedFiles
     : cfg.rulesFile
       ? [{ id: "rules", label: "固定基础规则", file: cfg.rulesFile }]
       : [];
   for (const f of fixedDefs) {
-    const content = readTextUnder(stateHome, String(f?.file ?? ""));
-    if (!content.trim()) continue;
-    fixed.push({
-      id: String(f.id || f.file),
-      label: String(f.label || f.id || "固定基础"),
-      source: posixRel(String(f.file)),
-      content,
-      chars: content.length,
-      tok: roughTokens(content),
-    });
+    const source = posixRel(String(f?.file ?? ""));
+    pushFixed(String(f.id || f.file), String(f.label || f.id || "固定基础"), source, readTextUnder(stateHome, String(f?.file ?? "")));
+  }
+  for (const doc of listMarkdownDocsUnder(stateHome, folders.fixed)) {
+    pushFixed(doc.stem, doc.title, posixRel(`${folders.fixed}/${doc.fileName}`), doc.content);
   }
 
-  const roleCardDir = String(cfg.roleCardDir || "workspace/personal");
   const roleCards: RuiRoleCardItem[] = [];
+  const seenRole = new Set<string>();
+  const pushRole = (id: string, label: string, source: string, raw: string) => {
+    if (!id || !raw.trim() || seenRole.has(id)) return;
+    seenRole.add(id);
+    const content = truncateText(raw, itemMax);
+    roleCards.push({ id, label, source, content, chars: content.length, tok: roughTokens(content) });
+  };
+  const roleCardDir = String(cfg.roleCardDir || "workspace/personal");
   for (const rc of cfg.roleCards ?? []) {
     if (!rc?.id || !rc?.file) continue;
-    const raw = readTextUnder(stateHome, `${roleCardDir}/${rc.file}`);
-    if (!raw.trim()) continue;
-    const content = truncateText(raw, itemMax);
-    roleCards.push({
-      id: String(rc.id),
-      label: String(rc.label || rc.id),
-      source: posixRel(`${roleCardDir}/${rc.file}`),
-      content,
-      chars: content.length,
-      tok: roughTokens(content),
-    });
+    pushRole(String(rc.id), String(rc.label || rc.id), posixRel(`${roleCardDir}/${rc.file}`), readTextUnder(stateHome, `${roleCardDir}/${rc.file}`));
+  }
+  for (const doc of listMarkdownDocsUnder(stateHome, folders.roleCards)) {
+    pushRole(doc.stem, doc.title, posixRel(`${folders.roleCards}/${doc.fileName}`), doc.content);
   }
 
   const rootRel = String(cfg.contextRoot || "workspace-main");
@@ -358,6 +430,22 @@ export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOp
       group: fileGroup(id),
       label: fileLabel(id),
       source: posixRel(`${rootRel}/${id}`),
+      content,
+      chars: content.length,
+      tok: roughTokens(content),
+      default: defaultFiles.has(id),
+    });
+  }
+  // 目录即导入：workspace-rui-rp/docs/*.md 自动作为「资料」组候选（默认不勾选）
+  for (const doc of listMarkdownDocsUnder(stateHome, folders.docs)) {
+    const id = `rui-docs/${doc.stem}`;
+    if (files.some((f) => f.id === id)) continue;
+    const content = truncateText(doc.content, itemMax);
+    files.push({
+      id,
+      group: "docs",
+      label: doc.title,
+      source: posixRel(`${folders.docs}/${doc.fileName}`),
       content,
       chars: content.length,
       tok: roughTokens(content),

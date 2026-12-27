@@ -187,6 +187,55 @@ describe("Rui RP 上下文准备与冻结快照", () => {
     expect(after.snapshot.skills.map((s) => s.id)).toEqual(["skill-b"]);
   });
 
+  it("目录即导入：自动扫描 cards/fixed/docs 里的 md，忽略 README 与非 md", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "rui-folders-test-"));
+    tmpRoots.push(root);
+    const write = (rel: string, text: string) => {
+      const file = path.join(root, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text, "utf8");
+    };
+    write("rui-rp/config.json", JSON.stringify({
+      agentId: "rui-rp",
+      defaultModel: "deepseek/deepseek-flash",
+      folders: {
+        roleCards: "workspace-rui-rp/cards",
+        fixed: "workspace-rui-rp/fixed",
+        docs: "workspace-rui-rp/docs",
+      },
+      qqDefaultRoleCard: "second-card",
+      limits: { itemMaxChars: 5000, totalMaxChars: 20000 },
+    }));
+    write("workspace-rui-rp/cards/first-card.md", "# 第一张卡\n角色卡一正文");
+    write("workspace-rui-rp/cards/second-card.md", "# 第二张卡标题\n角色卡二正文");
+    write("workspace-rui-rp/cards/README.md", "# 说明文档，不应成为角色卡");
+    write("workspace-rui-rp/cards/_draft.md", "# 草稿，应被忽略");
+    write("workspace-rui-rp/fixed/PLATFORM.md", "# 平台底线\n平台规则正文");
+    write("workspace-rui-rp/fixed/STYLE.md", "没有标题的设定正文");
+    write("workspace-rui-rp/fixed/README.md", "说明不应固定注入");
+    write("workspace-rui-rp/fixed/note.txt", "非 md 忽略");
+    write("workspace-rui-rp/docs/setting-a.md", "# 设定 A\n可勾选设定");
+    write("workspace-rui-rp/docs/README.md", "说明不应出现在资料里");
+
+    const options = buildRuiOptions(root, undefined);
+    expect(options.roleCards.map((r) => r.id)).toEqual(["first-card", "second-card"]);
+    expect(options.roleCards.map((r) => r.label)).toEqual(["第一张卡", "第二张卡标题"]);
+    expect(options.roleCards[0].source).toBe("workspace-rui-rp/cards/first-card.md");
+    expect(options.fixed.map((f) => f.label)).toEqual(["平台底线", "STYLE"]);
+    expect(options.fixed.map((f) => f.source)).toEqual([
+      "workspace-rui-rp/fixed/PLATFORM.md",
+      "workspace-rui-rp/fixed/STYLE.md",
+    ]);
+    const docs = options.files.filter((f) => f.group === "docs");
+    expect(docs.map((f) => f.id)).toEqual(["rui-docs/setting-a"]);
+    expect(docs[0].label).toBe("设定 A");
+    expect(docs[0].default).toBe(false);
+    expect(options.defaults.roleCardId).toBe("second-card");
+    // 未勾选时不会进入快照
+    const snap = buildRuiSnapshot(options, normalizeRuiSelection(options, { roleCardId: "first-card" }), "agent:rui-rp:dashboard:folders");
+    expect(snap.files.some((f) => f.id === "rui-docs/setting-a")).toBe(false);
+  });
+
   it("总量上限会截断超长可选内容并更新 token 估算", () => {
     const { root, openclawCfg } = makeFixture();
     const configFile = path.join(root, "rui-rp", "config.json");

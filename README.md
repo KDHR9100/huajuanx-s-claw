@@ -24,7 +24,7 @@
 | 边车自动化 | 独立 Node 脚本：记忆桥（每小时，三腿）、私密记忆桥（每小时）、系统巡检（30 分钟，异常主动 QQ 汇报）、早报（每天 8:00 + 页面按需）、备份健康自检（每晚两段式）、Git 活动统计（日/周/月报直跑+QQ 推送）；学习排课与问卜解卦走「专用会话桥」（页面按需触发）；QQ 陪伴边车 `qq-sidecar/`（随网关常驻，SnowLuma 个人号收发群消息）、embedding 看门狗与 SSE 修复代理随网关常驻 |
 | 本地算力 | LM Studio `:1234` 保留（RP 本地路：微调模型在库、可切回）；qwen3-embedding-0.6b 纯 CPU 常驻供记忆检索（看门狗锁单实例）；`tools/sse-fix-proxy.mjs` 本地小代理给 RP 中转站补流式结束标记 |
 | 硬件约束 | RTX 4070 Ti 12GB + 48GB 内存——14B 本地常驻时代的显存决策史见「模型运维」一章（RP 上云后显存压力已解除） |
-| 工程方法 | `KNOWN-ISSUES.md` 问题台账（症状/根因/方案/状态，顶部有索引）、两层 AGENTS.md（人机共读规范）、`PROJECT-MAP.md` 面向 AI 的项目地图、`PROJECT-STATE-2026-11-03.md` 实查状态快照、vitest 517 用例 + GitHub Actions CI（build+test）、公开镜像的 gitignore 隐私纪律 |
+| 工程方法 | `KNOWN-ISSUES.md` 问题台账（症状/根因/方案/状态，顶部有索引）、两层 AGENTS.md（人机共读规范）、`PROJECT-MAP.md` 面向 AI 的项目地图、`PROJECT-STATE-2026-11-03.md` 实查状态快照、vitest 518 用例 + GitHub Actions CI（build+test）、公开镜像的 gitignore 隐私纪律 |
 
 代码量：前端 + 边车脚本合计约 22,400 行。下面从零讲起。
 
@@ -155,7 +155,7 @@ cd rana-web && npm run dev
 
 ### 单 Rana 与「三个她」（进阶说明）
 
-开箱形态是**单 agent 单人格**：一个 `main`（网页控制台直接聊）+ 一套 Rana 人格。本项目 README 后半部分描述的多智能体形态（Rui RP 守网页准备页与 QQ 私聊 `/rp`、公共号她守 QQ 群）是**作者自用配置**——OpenClaw 本身支持任意多 agent（`openclaw.json` 的 `agents.entries` 里加就是），前端也做了跟随：新的 **🌸 Rui RP** 以横向菜单独立页签呈现（原侧栏 RP 按钮已移除），其角色卡白名单、资料与工具清单来自私有状态目录 `rui-rp/config.json`（不入公开仓库；未配置时接口会返回未启用提示）。想接微信/QQ 渠道、给 Rui RP 选模型，见下节与「本地模型运维」一章。
+开箱形态是**单 agent 单人格**：一个 `main`（网页控制台直接聊）+ 一套 Rana 人格。本项目 README 后半部分描述的多智能体形态（Rui RP 守网页准备页与 QQ 私聊 `/rp`、公共号她守 QQ 群）是**作者自用配置**——OpenClaw 本身支持任意多 agent（`openclaw.json` 的 `agents.entries` 里加就是），前端也做了跟随：新的 **🌸 Rui RP** 以横向菜单独立页签呈现（原侧栏 RP 按钮已移除），其角色卡、固定规则、可选资料来自私有状态目录的约定文件夹（`cards/`、`fixed/`、`docs/` 内 `.md` 自动扫描，不需要在 JSON 里逐条登记；配套 `workspace-rui-rp/README.md` 给写卡 AI 当导入说明），其余模型、工具与默认勾选在 `rui-rp/config.json`（均不入公开仓库）。想接微信/QQ 渠道、给 Rui RP 选模型，见下节与「本地模型运维」一章。
 
 ### 渠道与绑定（微信 / QQ）——进阶
 
@@ -206,7 +206,7 @@ K:\OpenClaw
 │   └── rp-soul-test/          ← RP 人格回归测试（智谱 glm-5.3 / glm-5.3-flash 双档对比；reports/ 已 gitignore）
 └── rana-web/              ← ★ 自建 Web 前端 + 边车脚本
     ├── index.html / vite.config.ts / tsconfig.json
-    ├── vitest.config.ts / tests/unit/ ← 单测 517 用例（reasoning/fateCore/git-activity-lib/memory-bridge-parse/memory-bridge-core/reconnect-backoff/person-graph-parse/person-graph-def/ruiContext 等）
+    ├── vitest.config.ts / tests/unit/ ← 单测 518 用例（reasoning/fateCore/git-activity-lib/memory-bridge-parse/memory-bridge-core/reconnect-backoff/person-graph-parse/person-graph-def/ruiContext 等）
     ├── server/               ← ★ 本地后端：2026-10 把原挤在 vite.config.ts 的中间件按域拆分
     │   ├── index.ts          装配 buildServerPlugins()（vite.config.ts 只剩约 40 行）
     │   ├── lib/              公共工具：paths(状态目录 / 可移植根 RANA_WEB) · config(读 openclaw.json) · exec · http(json/readBody/isLoopback) · rui-context(Rui 选项/白名单校验/快照冻结/预算截断)
@@ -273,13 +273,14 @@ K:\OpenClaw
 
 - **左栏会话列表**：只列 `rui-rp` 的会话（按 `agentId` 过滤），支持新建与删除；每个会话绑定自己的冻结上下文。
 - **准备页（仅新建会话）**：
-  - **角色卡（单选必选，选定后不可取消）**：候选项来自私有白名单，含正文预览与字数；不选不能提交；
+  - **角色卡（单选必选，选定后不可取消）**：自动扫描私有目录 `workspace-rui-rp/cards/*.md`，一张卡一个文件（文件名即 id，首个 `#` 标题即显示名），含正文预览与字数；不选不能提交；
   - **模型**：默认 `deepseek/deepseek-flash`，下拉可选已配置模型；
-  - **固定上下文**：平台规则与 RP 设定（只读展示，始终注入）；
-  - **资料 / 记忆**：按组勾选的可选文件（默认勾选主记忆与用户档案），未勾选的文件不会出现在模型上下文里；
+  - **固定上下文**：自动加载 `workspace-rui-rp/fixed/*.md`（按文件名排序，只读展示，始终注入）；
+  - **资料 / 记忆**：按组勾选的可选文件（默认勾选主记忆与用户档案）；「资料」组同时自动列出 `workspace-rui-rp/docs/*.md` 与主工作区资料/项目文件，「记忆」组来自主工作区记忆；未勾选的文件不会出现在模型上下文里；
   - **本地技能**：可逐项带入（默认空，可把后续模块化技能加进 `workspace-rui-rp/skills/`）；
   - **安全内置工具**：白名单内勾选（默认仅 `session_status`，可加 `memory_search` / `memory_get`），其余工具（文件、命令、浏览器、消息等）一律不开放；
   - 底部实时显示预计 token 与截断提示（单项与总量都有上限），提交后创建会话、绑定并**冻结快照**。
+- **目录即导入**：`cards/`、`fixed/`、`docs/` 三个文件夹就是导入入口——把 `.md` 放进对应文件夹、刷新页面即可出现在准备页，无需改 JSON 或重启；自动忽略 `README.md` 以及点/下划线开头的文件，只扫顶层不递归。写给写卡 AI 的规则与格式说明在私有 `workspace-rui-rp/README.md`。注意快照冻结语义：新增/修改文件只影响**之后新建的会话**，已有会话保持创建时的内容。
 - **会话期**：顶栏可随时切换模型（不影响已冻结的上下文快照）；「本局上下文」卡折叠展示本会话的角色卡、已带入文件/技能/工具与「准备时模型」；聊天复用会话页的流式组件与请求链路。
 - **QQ 私聊**：发 `/rp` 切到 Rui RP（使用私有配置的默认角色卡与默认勾选，按账号 + 私聊对象复用固定会话，重启网关后仍保持），发 `/main` 切回工作会话；`/rp`、`/main` 在路由层直接应答、不进模型，群聊路由不受影响。
 - **为什么独立 workspace**：`rui-rp` 配置了独立 `workspace-rui-rp`、`contextInjection: never`、`skills: []`、最小工具集，上下文完全由 `rui-rp-context` 插件按冻结快照注入，避免与 `main` 的人设、技能、记忆与权限互相混入。
@@ -552,7 +553,7 @@ OpenClaw 的 **skill（技能）** 是给 agent 的专项能力包：一个目�
 | 工具 | `tools.profile: minimal` + 少量只读安全工具；文件、命令、浏览器、消息与 gateway 类工具全部拒绝 |
 | 模型 | 默认 `deepseek/deepseek-flash`，准备页与会话顶栏均可切换；快照另记「准备时模型」不受后续切换影响 |
 | 会话 | `agent:rui-rp:...` 独立会话键；网页（`dashboard`）与 QQ 私聊（`qqbot:<account>:direct:<peer>`）按对象复用固定会话 |
-| 私有状态 | 状态目录 `rui-rp/config.json`（角色卡白名单、固定文件、工具、默认勾选与篇幅上限）、`rui-rp/sessions.json`（冻结快照）、`extensions-local/rui-rp-context/`（本地插件）、`qq-rp-mode.json`（QQ 私聊模式）——均已 gitignore，不入公开仓库 |
+| 私有状态 | `workspace-rui-rp/` 约定目录：`cards/`（角色卡）、`fixed/`（固定规则）、`docs/`（可选资料）、`skills/`（本地技能）、`README.md`（给写卡 AI 的导入说明）；`rui-rp/config.json`（默认模型、文件夹映射、安全工具、默认勾选、篇幅上限与分类资料/记忆来源）、`rui-rp/sessions.json`（冻结快照）、`extensions-local/rui-rp-context/`（本地插件）、`qq-rp-mode.json`（QQ 私聊模式）——均已 gitignore，不入公开仓库 |
 
 页面 → 技能的调用链（code agent 重点）
 
@@ -769,7 +770,7 @@ GBK 输出解码、PowerShell 显式 UTF8、Node `--tls-max-v1.2` 绕 TLS 1.3 �
 | [OPTIMIZATION-ROADMAP.md](OPTIMIZATION-ROADMAP.md) | 09-14 优化施工图（历史留档，大部分已落地） |
 | [OPEN-SOURCE-ROADMAP.md](OPEN-SOURCE-ROADMAP.md) | 开源任务书：五阶段路线（可移植/英文门面/框架化） |
 | [AGENTS.md](AGENTS.md) | code agent 入场须知+速览（公开版） |
-| `rana-web/tests/` + `.github/workflows/ci.yml` | vitest 517 用例（5 项既有失败待修）；push/PR 自动 build+test |
+| `rana-web/tests/` + `.github/workflows/ci.yml` | vitest 518 用例（5 项既有失败待修）；push/PR 自动 build+test |
 | `setup.cmd` / `setup-templates/` | 开箱初始化与发行模板 |
 | `rana-web/server/` | 「后端」全部代码（plugins/ 各域中间件 + lib/ 公共工具），vite.config.ts 只剩装配，注释齐全 |
 | `rana-web/src/lib/gateway.ts` | 连接层，读懂它就读懂了半套前端 |
