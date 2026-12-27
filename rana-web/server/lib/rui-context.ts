@@ -444,7 +444,8 @@ export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOp
     files.push({
       id,
       group: "docs",
-      label: doc.title,
+      // 资料文件标题带原文件名，避免首个标题（如 Operating Policy）让人认不出是哪个文件
+      label: doc.title && doc.title !== doc.stem ? `${doc.title}（${doc.fileName}）` : doc.fileName,
       source: posixRel(`${folders.docs}/${doc.fileName}`),
       content,
       chars: content.length,
@@ -452,7 +453,9 @@ export function buildRuiOptions(stateHome: string, openclawCfg?: unknown): RuiOp
       default: defaultFiles.has(id),
     });
   }
-  files.sort((a, b) => Number(b.default) - Number(a.default) || a.group.localeCompare(b.group) || a.id.localeCompare(b.id));
+  // 默认勾选置顶；手工放进 workspace-rui-rp/docs 的资料紧跟其后，便于在长列表里找到
+  const fileRank = (f: RuiFileItem) => (f.default ? 0 : f.id.startsWith("rui-docs/") ? 1 : 2);
+  files.sort((a, b) => fileRank(a) - fileRank(b) || a.group.localeCompare(b.group) || a.id.localeCompare(b.id));
 
   const defaultSkills = new Set(asStringArray(cfg.defaultSkills));
   const skills: RuiSkillItem[] = [];

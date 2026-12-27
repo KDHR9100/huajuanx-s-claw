@@ -147,15 +147,17 @@ export default function RuiPage() {
     [sessions],
   );
 
-  const loadOptions = useCallback(async () => {
+  const loadOptions = useCallback(async (): Promise<OptionsData | null> => {
     setOptionsError("");
     try {
       const res = await fetch("/__rana/rui/options");
       const j = (await res.json()) as OptionsData;
       if (!res.ok || !j.ok) throw new Error(j.error ?? `HTTP ${res.status}`);
       setOptions(j);
+      return j;
     } catch (e) {
       setOptionsError((e as Error).message);
+      return null;
     }
   }, []);
 
@@ -194,23 +196,36 @@ export default function RuiPage() {
   }, [activeKey, prepOpen, loadSessionData]);
 
   const startPrep = () => {
-    if (!options) {
-      void loadOptions();
-      return;
-    }
-    setSelection({
-      roleCardId: "",
-      fileIds: [...options.defaults.fileIds],
-      skillIds: [...options.defaults.skillIds],
-      toolIds: [...options.defaults.toolIds],
-      model: options.defaults.model,
-    });
-    setExpanded({});
     setSubmitError("");
+    setExpanded({});
     setPrepOpen(true);
     setActiveKey(undefined);
     setSessionData(null);
     setCtxOpen(false);
+    // 每次进入准备页都重新扫描目录，放进去的新文件不用刷新整页就能看到
+    void loadOptions().then((fresh) => {
+      const o = fresh ?? options;
+      if (!o) return;
+      setSelection({
+        roleCardId: "",
+        fileIds: [...o.defaults.fileIds],
+        skillIds: [...o.defaults.skillIds],
+        toolIds: [...o.defaults.toolIds],
+        model: o.defaults.model,
+      });
+    });
+  };
+
+  const refreshOptionsKeepSelection = async () => {
+    const fresh = await loadOptions();
+    if (!fresh) return;
+    setSelection((prev) => ({
+      roleCardId: fresh.roleCards.some((r) => r.id === prev.roleCardId) ? prev.roleCardId : "",
+      fileIds: prev.fileIds.filter((id) => fresh.files.some((f) => f.id === id)),
+      skillIds: prev.skillIds.filter((id) => fresh.skills.some((s) => s.id === id)),
+      toolIds: prev.toolIds.filter((id) => fresh.tools.some((t) => t.id === id)),
+      model: fresh.models.some((m) => m.id === prev.model) ? prev.model : fresh.defaults.model,
+    }));
   };
 
   const selectSession = (key: string) => {
@@ -461,8 +476,13 @@ export default function RuiPage() {
                 </section>
 
                 <section className="rui-section">
-                  <h3>可选文件上下文</h3>
-                  <p className="rui-section-hint">按「资料」和「记忆」分组；未勾选的文件不会注入本会话。</p>
+                  <div className="rui-section-head">
+                    <h3>可选文件上下文</h3>
+                    <button className="btn sm" onClick={() => void refreshOptionsKeepSelection()}>
+                      刷新目录
+                    </button>
+                  </div>
+                  <p className="rui-section-hint">按「资料」和「记忆」分组；未勾选的文件不会注入本会话。新放进 workspace-rui-rp/docs 的 .md 会自动出现在「资料」里，放好后点右侧「刷新目录」即可。</p>
                   {(["docs", "memory"] as const).map((group) => {
                     const rows = options.files.filter((f) => f.group === group);
                     return (

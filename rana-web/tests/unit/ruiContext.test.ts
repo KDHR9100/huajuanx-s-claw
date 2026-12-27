@@ -228,7 +228,7 @@ describe("Rui RP 上下文准备与冻结快照", () => {
     ]);
     const docs = options.files.filter((f) => f.group === "docs");
     expect(docs.map((f) => f.id)).toEqual(["rui-docs/setting-a"]);
-    expect(docs[0].label).toBe("设定 A");
+    expect(docs[0].label).toBe("设定 A（setting-a.md）");
     expect(docs[0].default).toBe(false);
     expect(options.defaults.roleCardId).toBe("second-card");
     // 未勾选时不会进入快照
