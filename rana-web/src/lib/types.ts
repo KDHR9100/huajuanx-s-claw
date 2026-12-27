@@ -80,7 +80,7 @@ export interface ModelInfo {
 export type ConnState = "connecting" | "connected" | "error" | "closed";
 
 /** 顶部导航的页面视图 */
-export type AppView = "chat" | "sys" | "pet" | "cron" | "approvals" | "news" | "planning" | "bangumi" | "apps" | "groups" | "qq" | "memory" | "trace" | "usage";
+export type AppView = "chat" | "rui" | "sys" | "pet" | "cron" | "approvals" | "news" | "planning" | "bangumi" | "apps" | "groups" | "qq" | "memory" | "trace" | "usage";
 
 /** 规划页内部的子页签（总览 / 日历 / 课表 / 待办 / 内容库） */
 export type PlanningTab = "overview" | "calendar" | "schedule" | "goals" | "library";
@@ -88,6 +88,7 @@ export type PlanningTab = "overview" | "calendar" | "schedule" | "goals" | "libr
 /** 顶部导航页签（单一来源：TopNav 渲染与 store 的 ALL_VIEWS 校验都引用这份，新增页签只改这里） */
 export const NAV_TABS: Array<{ id: AppView; label: string }> = [
   { id: "chat", label: "💬 会话" },
+  { id: "rui", label: "🌸 Rui RP" },
   { id: "sys", label: "💠 Rana 的状态" },
   { id: "pet", label: "🐾 桌宠" },
   { id: "cron", label: "⏰ 定时任务" },

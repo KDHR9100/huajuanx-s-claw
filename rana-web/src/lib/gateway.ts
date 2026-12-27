@@ -807,7 +807,7 @@ class GatewayConnection {
     // 乐观创建：先插入本地占位会话并立即切换（服务端创建含 SQLite 写入较慢），
     // 完成后把消息/运行态迁移到真实 key；期间发消息会先等创建完成（见 sendChat）
     const tempKey = makePendingCreateKey(crypto.randomUUID());
-    store().mergeSession({ key: tempKey, title: agentId === "rana-rp" ? "Rana·RP" : "新会话", updatedAt: Date.now() });
+    store().mergeSession({ key: tempKey, title: "新会话", updatedAt: Date.now() });
     store().setCurrentKey(tempKey);
     store().setMessages(tempKey, []);
     const pending = this.request("sessions.create", { agentId: agentId ?? "main" })
@@ -827,6 +827,18 @@ class GatewayConnection {
     this.pendingCreates.set(tempKey, pending);
     pending.finally(() => this.pendingCreates.delete(tempKey)).catch(() => {});
     return tempKey;
+  }
+
+  /** 等待乐观创建拿到服务端真实 key（只读取既有 pending promise，不改创建/去重/迁移逻辑） */
+  async waitForCreatedKey(sessionKey: string): Promise<string> {
+    const pending = this.pendingCreates.get(sessionKey);
+    if (pending) {
+      const key = await pending;
+      if (!key) throw new Error("会话创建未返回 key");
+      return key;
+    }
+    if (isPendingCreateKey(sessionKey)) throw new Error("会话创建已失败，请重试");
+    return sessionKey;
   }
 
   /** 乐观创建完成：把占位会话下的本地状态迁移到服务端真实 key */

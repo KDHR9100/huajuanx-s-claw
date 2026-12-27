@@ -23,6 +23,7 @@ import QqSidecarPage from "./components/QqSidecarPage";
 import MemoryPage from "./components/MemoryPage";
 import TracePage from "./components/TracePage";
 import UsagePage from "./components/UsagePage";
+import RuiPage from "./components/RuiPage";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SettingsModal from "./components/SettingsModal";
 import LmStudioModal from "./components/LmStudioModal";
@@ -94,6 +95,12 @@ export default function App() {
               </main>
               {panelOpen && <UsagePanel />}
             </div>
+          )}
+          {view === "rui" && (
+            <main className="main">
+              {connBanner}
+              {page("Rui RP", <RuiPage />)}
+            </main>
           )}
           {view === "sys" && (
             <main className="main">

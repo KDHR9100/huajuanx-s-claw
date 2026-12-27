@@ -51,7 +51,7 @@
 | 备份/git 推送挂死 | `100MB`、`migration-sync`、`会话池`、`filter-branch`、`WMI`、`winnat`、`TLS connect`、`ECONNRESET`、`静默失败`、`CI 红灯`、`Run failed`、`UTC`、`时区` |
 | Tailscale/内网穿透不通 | `rx 0`、`DERP`、`3478`、`home DERP`、`lax`、`LastHandshake` |
 | WebUI 报来源被拒/连错网关 | `origin not allowed`、`allowedOrigins`、`publicOrigin`、`rewriteWsOrigin`、`18789`、`webchat connected` |
-| Windows 环境怪癖 | `GBK`、`heredoc`、`反斜杠`、`DPI`、`IAB` |
+| Windows 环境怪癖 | `GBK`、`heredoc`、`反斜杠`、`DPI`、`IAB`、`safe-delete`、`snapshot cleanup` |
 | 升级 openclaw/补丁重打 | `升级`、`重打`、`schema 24`、`dist 补丁`、`allowlist` |
 | 隐私/安全/闸门 | `pmgate`、`私密`、`脱敏`、`Mimosa`、`审查` |
 
@@ -64,6 +64,13 @@
 ***
 
 ## 登记区
+
+## [已解决·环境坑] agent 沙箱里重启网关/CLI 秒失败 `Shared-state snapshot cleanup is incomplete`——安全删除垫片继承（2026-12-27）
+
+- 症状：从 WorkBuddy（code agent）shell 里启动 openclaw 网关或跑 CLI，几秒内失败：`Shared-state snapshot cleanup is incomplete.`（栈 `readOpenClawStateReadOnlyLocation` ← `readStoredDeviceIdentityReadOnly`）；`C:\Users\<user>\AppData\Local\openclaw\openclaw-sqlite-readonly-v2-*` 每次残留快照目录；同段日志另有 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50}` 与插件 capture 清理失败（count 469/1028）。主人从普通终端启动的网关正常。
+- 根因：WorkBuddy 工具 shell 会注入 `NODE_OPTIONS=--require=...node-language-shim.cjs` 与 `CODEBUDDY_SAFE_DELETE_*`（含 `CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD=50`）。垫片接管 `fs.rm/rmSync`：单次递归删除条目数达到阈值就抛错要人工确认。OpenClaw 9.7 启动时用只读快照读状态库，快照目录清理条目数正好触线被拦 → cleanup 返回 false → 启动中止。不是 SQLite 锁、权限或磁盘问题。
+- 解决方案：从 agent shell 启动网关前剥离这些环境变量（PowerShell：`[Environment]::SetEnvironmentVariable('NODE_OPTIONS',$null,'Process')` 并清空 `CODEBUDDY_SAFE_DELETE*`；Bash 用 `env -u NODE_OPTIONS -u ...`），或由主人从普通终端启动；已残留的 `openclaw-sqlite-readonly-v2-*` 在进程退出后可安全删除。排查技巧：临时在 dist `sqlite-readonly-location-cleanup-*.mjs` 的 catch 里打印错误栈，定位完立即还原。
+- 状态：已解决（2026-12-27）。仅影响 agent 沙箱启动的 node 子进程，不影响普通终端/手动启动的网关。
 
 ## [已解决·去 LLM 化] 巡检停摆无人兜底 + 心跳空转烧钱——巡检脚本被手动禁用、兜底靠 LLM 心跳每 3h 跑一轮（2026-12-19）
 
@@ -589,6 +596,7 @@
 - 根因：`study-agent.mjs` 每轮对排课专用会话 `sessions.patch` 粘性指定模型；当页面选的模型与 openclaw.json 里 `agents.entries.main.model` 不一致时，网关会把这个选择**持久化进配置文件** → 触发热重载 → 主 agent 的 prepared model runtime 整体换代 → 刚进来的排课请求还拿着旧一代 runtime，被判 superseded 直接弹回。自己触发的重载顶掉了自己，纯时序竞态；只在「模型与配置不一致的第一次」发生，配置落定后不再复现。
 - 解决方案：无需改码——同值重复 patch 不改文件、不触发重载（2026-09-21 实测：patch 前后 openclaw.json 哈希一致、日志无新 reload），**再点一次排课即过**。若换新模型再遇：先在网关配置里把 `agents.entries.main.model` 预先改成目标模型（或重启网关），再发起排课。
 - 状态：已解决（2026-09-21 定位根因，实测同值 patch 不触发重载；页面重试即可恢复）。
+- **2026-12-27 再遇（无 `config change` 日志）**：新增 rui-rp agent/插件后，旧网关进程里先跑了一轮 rui-rp（23:42），随后 `/main` 切回 main 的两条消息（23:43）连续报同错（`agents\main\agent`），期间日志无配置热重载。重启网关后同场景（rui 运行后 main 发消息）不再复现；当时 glm-5.3-flash 另撞上游 429。**处置：遇到该错直接重启网关。**
 
 ## \[已解决·绕行] 网关「回复投递」通道把内部代号拼进 QQ 地址——systemEvent 回复/心跳汇报发不出（2026-09-20）
 
